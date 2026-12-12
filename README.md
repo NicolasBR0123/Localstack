@@ -1,56 +1,70 @@
 # LocalStack no Ubuntu com WSL 2
 
-Suba uma instância local para desenvolver com serviços da AWS. O script inicia o LocalStack em segundo plano no Docker e imprime o endereço da API quando a verificação de saúde passa.
+Suba uma instância local do **LocalStack** para desenvolver e testar serviços da AWS no Ubuntu com WSL 2 (ou Linux). O script inicia o contêiner em segundo plano no Docker, valida o endpoint `/_localstack/health` e exibe a URL pronta para uso.
 
-**Cada execução do script recria o ambiente.** Use-o para começar do zero. Para apenas parar e voltar a ligar o mesmo contêiner, veja os comandos de uso diário abaixo.
+> **Atenção:** cada execução do script recria o contêiner `lsaws-localstack` do zero. Para apenas parar e iniciar a mesma instância no dia a dia, use os comandos da seção [Uso diário](#uso-diário).
+
+## Pré-requisitos
+
+- **Bash**, **Docker** em execução, **curl** e **Python 3**
+- Acesso ao Docker sem `sudo` (teste com `docker info`)
+- Conta no [LocalStack](https://app.localstack.cloud) com um **Auth Token** e uma licença atribuída ao seu usuário (ex.: **AWS · Hobby** em **Auth Tokens → Emulator Access**) — veja o [guia oficial de autenticação](https://docs.localstack.cloud/aws/getting-started/auth-token/)
+
+Se ainda não tem o Docker instalado no Ubuntu, siga o [guia oficial do Docker Engine](https://docs.docker.com/engine/install/ubuntu/) ou habilite a integração com WSL no Docker Desktop.
 
 ## Primeira execução
 
-No terminal do Ubuntu, você precisa de Bash, Docker em execução, curl e Python 3. Confira se o seu usuário consegue acessar o Docker com `docker info`. Para instalar o Docker Engine diretamente no Ubuntu, siga o [guia oficial do Docker](https://docs.docker.com/engine/install/ubuntu/).
-
-Entre na pasta do repositório que contém este README e o script. Para rodar com a porta local 4570:
+Na pasta do repositório, execute:
 
 ```bash
-bash ./localstack-install.sh --port 4570
+./localstack-install.sh
 ```
 
-Na primeira execução, o Docker baixa a imagem. Quando solicitado, cole seu **token pessoal do LocalStack** no terminal e pressione Enter. A digitação fica oculta. Se a variável `LOCALSTACK_AUTH_TOKEN` já estiver exportada, o script usa seu valor. Mantenha o token fora dos arquivos versionados. Na conta LocalStack, confira se **Auth Tokens → Emulator Access** mostra uma licença para AWS, por exemplo **AWS · Hobby**. [Guia de autenticação](https://docs.localstack.cloud/aws/getting-started/auth-token/)
+Na primeira execução, o Docker baixa a imagem `localstack/localstack:latest`. Quando solicitado, cole seu **token pessoal do LocalStack** e pressione Enter (a digitação fica oculta).
 
-Ao terminar, a saída esperada para esse exemplo é:
+- Se a variável `LOCALSTACK_AUTH_TOKEN` já estiver exportada no terminal, o script usa o valor automaticamente.
+- Nunca versione seu token em arquivos do repositório.
+
+Saída esperada quando tudo sobe corretamente:
 
 ```text
-LocalStack pronto em http://127.0.0.1:4570
+LocalStack pronto em http://127.0.0.1:4566
 ```
 
-## Instalar o comando e escolher a porta
+## Instalar como comando global e escolher a porta
 
-Para usar o comando a partir de qualquer pasta, execute uma vez na raiz do repositório. Repita após atualizar o script:
+Para usar `localstack-install` a partir de qualquer diretório (repita após atualizar o script):
 
 ```bash
 sudo install -m 755 ./localstack-install.sh /usr/local/bin/localstack-install
 ```
 
-Escolha **uma** das formas abaixo para iniciar. A porta interna do contêiner é sempre 4566. A opção controla a porta do Ubuntu, publicada apenas em `127.0.0.1`.
+A porta interna do contêiner é sempre `4566`. As opções abaixo controlam a porta publicada em `127.0.0.1`:
 
-| Comando | Porta usada no Ubuntu |
+| Comando | Comportamento |
 | --- | --- |
-| `localstack-install` | Tenta 4566. Se detectar que está ocupada, pede ao Docker uma porta livre. |
-| `localstack-install --port 4570` | Solicita exatamente 4570. Se estiver ocupada, o Docker informa o conflito. |
-| `localstack-install --port auto` | O Docker escolhe uma porta livre e o script mostra o endereço final. |
-| `localstack-install --help` | Mostra as opções sem iniciar a instalação. |
+| `localstack-install` | Usa a porta `4566`. Se estiver ocupada, escolhe uma porta livre automaticamente. |
+| `localstack-install --port 4570` | Publica exatamente na porta `4570` (falha se já estiver em uso). |
+| `localstack-install --port auto` | Deixa o Docker escolher uma porta livre e exibe a URL final. |
+| `localstack-install --help` | Exibe as opções e variáveis de ambiente suportadas. |
 
-O script atualiza a imagem antes de substituir o contêiner `lsaws-localstack`. A limpeza também abrange instâncias antigas desta instalação chamadas `lsaws-localstack-anterior-*` ou `stupefied_bardeen` que usem a imagem `localstack/localstack`. Os contêineres removidos perdem seus dados locais e volumes anônimos. A substituição acontece antes da tentativa de publicar a nova porta.
+### Variáveis de ambiente opcionais
 
-## Verificar a API e usar o endpoint
+- `LOCALSTACK_AUTH_TOKEN`: informa o token sem prompt interativo.
+- `LOCALSTACK_IMAGE`: permite fixar uma tag específica da imagem (padrão: `localstack/localstack:latest`).
 
-Descubra o endereço da instância em execução e consulte sua saúde, inclusive quando o Docker escolheu a porta automaticamente:
+O script sempre baixa a imagem antes de substituir o contêiner gerenciado (`lsaws-localstack` / label `local.lsaws.managed=yes`). Ao recriar, dados locais e volumes anônimos da instância anterior são removidos.
+
+## Verificar a API e testar com a AWS CLI
+
+Descubra o endereço ativo (funciona inclusive com `--port auto`) e consulte o status dos serviços:
 
 ```bash
-ENDPOINT="http://$(docker port lsaws-localstack 4566/tcp)"
+ENDPOINT="http://$(docker port lsaws-localstack 4566/tcp | head -n 1)"
 curl -fsS "$ENDPOINT/_localstack/health" | python3 -m json.tool
 ```
 
-O JSON mostra a versão e o estado de cada serviço. Se você tiver a AWS CLI instalada, pode usar o mesmo endpoint para listar os buckets S3 locais. Uma lista vazia é normal em um ambiente novo.
+Se tiver a AWS CLI instalada, teste listando os buckets S3 locais (uma lista vazia é esperada em um ambiente novo):
 
 ```bash
 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 \
@@ -62,15 +76,16 @@ AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 \
 | Ação | Comando |
 | --- | --- |
 | Consultar estado e portas | `docker ps -a --filter name=lsaws-localstack` |
-| Ver as últimas mensagens | `docker logs --tail 40 lsaws-localstack` |
+| Ver os últimos logs | `docker logs --tail 40 lsaws-localstack` |
 | Parar a instância | `docker stop lsaws-localstack` |
-| Ligar o contêiner existente | `docker start lsaws-localstack` |
+| Iniciar o contêiner existente | `docker start lsaws-localstack` |
+| Remover a instância | `docker rm -fv lsaws-localstack` |
 
-Reutilizar o contêiner não garante a persistência dos recursos AWS entre reinicializações. Consulte o campo `features.persistence` na resposta de saúde.
+Reutilizar o contêiner não garante persistência dos recursos AWS entre reinicializações (verifique o campo `features.persistence` em `/_localstack/health`).
 
-## Se aparecer um erro
+## Solução de problemas
 
-- **Port is already allocated** — veja as portas publicadas com `docker ps`. Para recriar em uma porta livre, rode `localstack-install --port auto`.
-- **Permission denied em docker.sock** — execute `docker info` com o mesmo usuário que roda o script. Para configurar acesso sem sudo, consulte os [passos do Docker para Linux](https://docs.docker.com/engine/install/linux-postinstall/).
-- **licensing.license.not_assigned** — confira no workspace a licença AWS atribuída ao usuário do token. Se o token estiver exposto, regenere-o antes de tentar novamente.
-- **Not Found ao abrir o endereço no navegador** — consulte o caminho `/_localstack/health` na porta exibida pelo script.
+- **`Port is already allocated`** — veja quais portas estão ocupadas com `docker ps` ou rode `localstack-install --port auto`.
+- **`Permission denied` em `/var/run/docker.sock`** — teste `docker info` com o mesmo usuário. Para usar Docker sem `sudo` no Linux, siga os [passos pós-instalação do Docker](https://docs.docker.com/engine/install/linux-postinstall/).
+- **`licensing.license.not_assigned`** — no painel [app.localstack.cloud](https://app.localstack.cloud), atribua uma licença AWS (ex.: **Hobby**) ao seu usuário em **Auth Tokens → Emulator Access** (ou **Settings → Users & Licenses**). Se o token tiver sido exposto, regenere-o antes de tentar novamente.
+- **`Not Found` ao abrir o endereço no navegador** — acesse o caminho `/_localstack/health` na porta exibida pelo script.
