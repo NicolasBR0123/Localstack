@@ -106,6 +106,7 @@ docker run -d \
   --label local.lsaws.managed=yes \
   -p "$mapping" \
   -e LOCALSTACK_AUTH_TOKEN \
+  -v localstack_data:/var/lib/localstack \
   -v /var/run/docker.sock:/var/run/docker.sock \
   "$image" >/dev/null
 

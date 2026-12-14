@@ -2,7 +2,7 @@
 
 Suba uma instância local do **LocalStack** para desenvolver e testar serviços da AWS no Ubuntu com WSL 2 (ou Linux). O script inicia o contêiner em segundo plano no Docker, valida o endpoint `/_localstack/health` e exibe a URL pronta para uso.
 
-> **Atenção:** cada execução do script recria o contêiner `lsaws-localstack` do zero. Para apenas parar e iniciar a mesma instância no dia a dia, use os comandos da seção [Uso diário](#uso-diário).
+> **Atenção:** cada execução do script recria o contêiner `lsaws-localstack`, preservando o volume Docker nomeado `localstack_data` (montado em `/var/lib/localstack`). Para apenas parar e iniciar a mesma instância no dia a dia, use os comandos da seção [Uso diário](#uso-diário).
 
 ## Pré-requisitos
 
@@ -53,7 +53,7 @@ A porta interna do contêiner é sempre `4566`. As opções abaixo controlam a p
 - `LOCALSTACK_AUTH_TOKEN`: informa o token sem prompt interativo.
 - `LOCALSTACK_IMAGE`: permite fixar uma tag específica da imagem (padrão: `localstack/localstack:latest`).
 
-O script sempre baixa a imagem antes de substituir o contêiner gerenciado (`lsaws-localstack` / label `local.lsaws.managed=yes`). Ao recriar, dados locais e volumes anônimos da instância anterior são removidos.
+O script sempre baixa a imagem antes de substituir o contêiner gerenciado (`lsaws-localstack` / label `local.lsaws.managed=yes`). Ao recriar, apenas a camada efêmera do contêiner e eventuais volumes anônimos da instância anterior são removidos; o volume persistente `localstack_data` (`/var/lib/localstack`) é mantido.
 
 ## Verificar a API e testar com a AWS CLI
 
@@ -79,9 +79,10 @@ AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 \
 | Ver os últimos logs | `docker logs --tail 40 lsaws-localstack` |
 | Parar a instância | `docker stop lsaws-localstack` |
 | Iniciar o contêiner existente | `docker start lsaws-localstack` |
-| Remover a instância | `docker rm -fv lsaws-localstack` |
+| Remover a instância (mantém o volume) | `docker rm -fv lsaws-localstack` |
+| Apagar os dados persistidos (após remover) | `docker volume rm localstack_data` |
 
-Reutilizar o contêiner não garante persistência dos recursos AWS entre reinicializações (verifique o campo `features.persistence` em `/_localstack/health`).
+O contêiner monta o volume nomeado `localstack_data` em `/var/lib/localstack` para manter os dados do LocalStack entre reinicializações e recriações do contêiner (o `docker rm -fv` remove apenas volumes anônimos). Ainda assim, a persistência dos recursos AWS depende de o recurso estar ativo na sua imagem/licença (verifique o campo `features.persistence` em `/_localstack/health`).
 
 ## Solução de problemas
 
